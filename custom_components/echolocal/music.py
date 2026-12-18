@@ -73,12 +73,23 @@ def plain(player_id: str) -> str:
     return player_id.lower().replace(":", "").replace("-", "")
 
 
+def known_ids(p: Any) -> list[str]:
+    found = [p.player_id]
+    found += [
+        getattr(o, "output_protocol_id", None) for o in getattr(p, "output_protocols", None) or ()
+    ]
+    found += [getattr(pr, "protocol_id", None) for pr in getattr(p, "protocols", None) or ()]
+    found += getattr(p, "legacy_ids", None) or ()
+    identifiers = getattr(getattr(p, "device_info", None), "identifiers", None)
+    if isinstance(identifiers, dict):
+        found.append(identifiers.get("mac_address"))
+    return list(dict.fromkeys(plain(i) for i in found if isinstance(i, str) and i))
+
+
 def owner(players: list[Any], player: str) -> Any | None:
     want = plain(player)
     for p in players:
-        if plain(p.player_id) == want:
-            return p
-        if any(plain(o.output_protocol_id) == want for o in p.output_protocols):
+        if want in known_ids(p):
             return p
     return None
 
@@ -98,8 +109,9 @@ def speakers(registry: Any, players: list[Any], player: str) -> list[dict[str, A
     for p in players:
         entity = registry.async_get_entity_id("media_player", MUSIC_ASSISTANT, p.player_id)
         if entity:
-            ids = [plain(p.player_id)] + [plain(o.output_protocol_id) for o in p.output_protocols]
-            out.append({"entity_id": entity, "name": p.name, "mine": p is mine, "ids": ids})
+            out.append(
+                {"entity_id": entity, "name": p.name, "mine": p is mine, "ids": known_ids(p)}
+            )
     return out
 
 

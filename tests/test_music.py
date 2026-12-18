@@ -26,6 +26,26 @@ UNIVERSAL = NS(
     ],
 )
 NATIVE = NS(player_id="ddeeff334455", output_protocols=[])
+OWN_PROTOCOL = NS(
+    player_id="up49c3b929",
+    output_protocols=[
+        NS(output_protocol_id="native"),
+        NS(output_protocol_id="509b1323-50ac-3c48-18b8-3506c72e5704"),
+    ],
+    protocols=[
+        NS(protocol_id="80:30:49:CD:E4:ED"),
+        NS(protocol_id="509b1323-50ac-3c48-18b8-3506c72e5704"),
+    ],
+    legacy_ids=[],
+)
+MERGED = NS(
+    player_id="up72b9f844", output_protocols=[], protocols=None, legacy_ids=["4cefc0f1af40"]
+)
+DEVICE_MAC = NS(
+    player_id="up1f50665b",
+    output_protocols=[NS(output_protocol_id="native")],
+    device_info=NS(identifiers={"mac_address": "10:96:93:8B:40:66", "ip_address": "10.0.0.9"}),
+)
 
 
 @pytest.mark.parametrize(
@@ -34,11 +54,37 @@ NATIVE = NS(player_id="ddeeff334455", output_protocols=[])
         ("aabbcc001122", UNIVERSAL),
         ("aa:bb:cc:00:11:22", UNIVERSAL),
         ("DD:EE:FF:33:44:55", NATIVE),
+        ("80:30:49:cd:e4:ed", OWN_PROTOCOL),
+        ("4c:ef:c0:f1:af:40", MERGED),
+        ("10:96:93:8b:40:66", DEVICE_MAC),
+        ("10.0.0.9", None),
         ("010203040506", None),
     ],
 )
 def test_owner_is_the_player_holding_our_sendspin_output(player, want):
-    assert owner([UNIVERSAL, NATIVE], player) is want
+    assert owner([UNIVERSAL, NATIVE, OWN_PROTOCOL, MERGED, DEVICE_MAC], player) is want
+
+
+def test_known_ids_tolerate_missing_and_odd_fields():
+    bare = NS(player_id="up1")
+    odd = NS(
+        player_id="up2",
+        output_protocols=None,
+        protocols=[NS(), NS(protocol_id=None), NS(protocol_id="AA-BB")],
+        legacy_ids=None,
+        device_info=NS(identifiers=None),
+    )
+    no_identifiers = NS(player_id="up3", device_info=NS())
+    assert music.known_ids(bare) == ["up1"]
+    assert music.known_ids(odd) == ["up2", "aabb"]
+    assert music.known_ids(no_identifiers) == ["up3"]
+    assert music.known_ids(DEVICE_MAC) == ["up1f50665b", "native", "1096938b4066"]
+    assert music.known_ids(OWN_PROTOCOL) == [
+        "up49c3b929",
+        "native",
+        "509b132350ac3c4818b83506c72e5704",
+        "803049cde4ed",
+    ]
 
 
 def test_speakers_list_entities_and_mark_ours():

@@ -90,6 +90,7 @@ preview: build ## Serve the card and dashboard preview against a fixture, no Hom
 HA_IMAGE ?= ghcr.io/home-assistant/home-assistant:stable
 HA_NAME := echolocal-ha
 HA_PORT ?= 8124
+HA_CONFIG ?= dev/ha
 
 DEV_PY := dev/.venv/bin/python
 
@@ -99,19 +100,19 @@ $(DEV_PY):
 
 .PHONY: ha-up
 ha-up: build $(DEV_PY) ## Run a throwaway Home Assistant with this integration and the devices in dev/devices.yaml
-	@mkdir -p dev/ha
+	@mkdir -p $(HA_CONFIG)
 	@docker rm -f $(HA_NAME) >/dev/null 2>&1 || true
 	docker run -d --name $(HA_NAME) -p $(HA_PORT):8123 \
-		-v $(CURDIR)/dev/ha:/config \
+		-v $(CURDIR)/$(HA_CONFIG):/config \
 		-v $(CURDIR)/$(COMPONENT):/config/custom_components/echolocal:ro \
 		$(HA_IMAGE)
-	$(DEV_PY) dev/testha.py http://localhost:$(HA_PORT)
+	$(DEV_PY) dev/testha.py http://localhost:$(HA_PORT) --store $(HA_CONFIG)
 	@echo "http://localhost:$(HA_PORT)  dev / dev"
 
 .PHONY: ha-restart
 ha-restart: build $(DEV_PY) ## Restart the throwaway Home Assistant to load integration changes
 	docker restart $(HA_NAME)
-	$(DEV_PY) dev/testha.py http://localhost:$(HA_PORT)
+	$(DEV_PY) dev/testha.py http://localhost:$(HA_PORT) --store $(HA_CONFIG)
 
 .PHONY: ha-logs
 ha-logs: ## Follow the throwaway Home Assistant's log
