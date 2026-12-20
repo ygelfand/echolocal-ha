@@ -99,14 +99,19 @@ class Triggers:
         async_dispatcher_send(self.hass, CHANGED)
 
     def _handler(self, name: str, sentence: str, fixed: dict[str, str]):
-        async def matched(user_input: ConversationInput, result: Any) -> str:
+        async def matched(user_input: ConversationInput, result: Any) -> str | None:
             device_id = self._hearer(user_input)
+            trigger = self._trigger(device_id, name, sentence, fixed)
+            if trigger is not None and _excluded(user_input.text, trigger.get("except")):
+                return None
             slots = {
                 slot: entity.value.strip() if isinstance(entity.value, str) else entity.value
                 for slot, entity in result.entities.items()
             }
-            if self._declares(device_id, name, sentence, fixed):
+            if trigger is not None:
                 reply = await self._run(device_id, name, {**fixed, **slots}, user_input.language)
+            elif self._has(device_id, name) or self._owns(device_id, sentence):
+                return None
             else:
                 reply = NOT_HERE
             self.history.appendleft(Match(time.time(), user_input.text, name, device_id, reply))
@@ -115,15 +120,27 @@ class Triggers:
 
         return matched
 
-    def _declares(
+    def _trigger(
         self, device_id: str | None, name: str, sentence: str, fixed: dict[str, str]
-    ) -> bool:
+    ) -> dict[str, Any] | None:
         declared = self.devices.get(device_id or "")
         action = declared.actions.get(name) if declared else None
         if action is None:
-            return False
-        return any(
-            t.get("sentence") == sentence and (t.get("args") or {}) == fixed
+            return None
+        for t in action.get("triggers") or []:
+            if t.get("sentence") == sentence and (t.get("args") or {}) == fixed:
+                return t
+        return None
+
+    def _has(self, device_id: str | None, name: str) -> bool:
+        declared = self.devices.get(device_id or "")
+        return declared is not None and name in declared.actions
+
+    def _owns(self, device_id: str | None, sentence: str) -> bool:
+        declared = self.devices.get(device_id or "")
+        return declared is not None and any(
+            t.get("sentence") == sentence
+            for action in declared.actions.values()
             for t in action.get("triggers") or []
         )
 
@@ -303,6 +320,19 @@ def _field(response: Any, key: str) -> Any:
     if isinstance(inner, dict):
         return inner.get(key)
     return None
+
+
+def _excluded(text: str, endings: Any) -> bool:
+    said = _plain(text)
+    for ending in endings or []:
+        tail = _plain(ending) if isinstance(ending, str) else ""
+        if tail and (said == tail or said.endswith(" " + tail)):
+            return True
+    return False
+
+
+def _plain(text: str) -> str:
+    return " ".join(text.lower().split()).rstrip(".!?,;:")
 
 
 def _reply(response: Any) -> str | None:
