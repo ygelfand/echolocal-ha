@@ -117,6 +117,21 @@ def test_speakers_list_entities_and_mark_ours():
     assert not any(s["mine"] for s in speakers(registry, players, ""))
 
 
+def test_speakers_skip_players_music_assistant_hides_except_ours():
+    registry = NS(async_get_entity_id=lambda domain, platform, uid: f"media_player.{uid}")
+    players = [
+        NS(name="athena", hide_in_ui=True, **vars(UNIVERSAL)),
+        NS(name="Kitchen", **vars(NATIVE)),
+        NS(name="group", player_id="grp", output_protocols=[], hide_in_ui=True),
+        NS(name="web client", player_id="web", output_protocols=[], private=True),
+    ]
+    assert [s["name"] for s in speakers(registry, players, "aabbcc001122")] == [
+        "athena",
+        "Kitchen",
+    ]
+    assert [s["name"] for s in speakers(registry, players, "")] == ["Kitchen"]
+
+
 def test_row_names_artists_and_falls_back_to_the_item_name():
     mass = NS(get_media_item_image_url=lambda item: "http://ma/img" if item.media_item else None)
     track = NS(

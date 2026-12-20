@@ -107,6 +107,8 @@ def speakers(registry: Any, players: list[Any], player: str) -> list[dict[str, A
     mine = owner(players, player) if player else None
     out = []
     for p in players:
+        if p is not mine and (getattr(p, "hide_in_ui", False) or getattr(p, "private", False)):
+            continue
         entity = registry.async_get_entity_id("media_player", MUSIC_ASSISTANT, p.player_id)
         if entity:
             out.append(
