@@ -67,6 +67,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EchoLocalEntry) -> bool:
         music.async_setup(hass)
         timers.async_setup(hass)
 
+    triggers.async_setup_entry(hass, entry)
     await dashboard.async_prune(hass)
 
     if entry.options.get(CONF_SIDEBAR, True):

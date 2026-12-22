@@ -13,6 +13,12 @@ from homeassistant.components import assist_pipeline, media_source, tts, websock
 from homeassistant.components.conversation import ConversationInput
 from homeassistant.components.conversation.agent_manager import get_agent_manager
 from homeassistant.components.esphome import DOMAIN as ESPHOME_DOMAIN
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    ConfigEntry,
+    ConfigEntryChange,
+    ConfigEntryState,
+)
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -39,6 +45,7 @@ FAILED = "That didn't work"
 class Declared:
     actions: dict[str, dict[str, Any]]
     at: float
+    entries: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -68,8 +75,44 @@ class Triggers:
             _LOGGER.warning("%s declared actions that are not JSON", device_id)
             return
         actions = {a["name"]: a for a in body.get("actions", []) if a.get("name")}
-        self.devices[device_id] = Declared(actions=actions, at=time.time())
+        device = dr.async_get(self.hass).async_get(device_id)
+        entries = set(device.config_entries) if device is not None else set()
+        self.devices[device_id] = Declared(actions=actions, at=time.time(), entries=entries)
         self._sync()
+
+    @callback
+    def entry_changed(self, change: ConfigEntryChange, entry: ConfigEntry) -> None:
+        if entry.domain != ESPHOME_DOMAIN:
+            return
+        if change != ConfigEntryChange.REMOVED and entry.state is ConfigEntryState.LOADED:
+            return
+        self.forget(
+            [d for d, declared in self.devices.items() if entry.entry_id in declared.entries]
+        )
+
+    @callback
+    def device_changed(self, event: Event[dr.EventDeviceRegistryUpdatedData]) -> None:
+        device_id = event.data["device_id"]
+        if device_id not in self.devices:
+            return
+        device = dr.async_get(self.hass).async_get(device_id)
+        if event.data["action"] == "remove" or device is None or device.disabled:
+            self.forget([device_id])
+
+    @callback
+    def forget(self, device_ids: list[str]) -> None:
+        if not device_ids:
+            return
+        for device_id in device_ids:
+            self.devices.pop(device_id, None)
+        self._sync()
+
+    @callback
+    def stop(self) -> None:
+        for unregister in self.registered.values():
+            unregister()
+        self.registered.clear()
+        async_dispatcher_send(self.hass, CHANGED)
 
     @callback
     def _sync(self) -> None:
@@ -102,21 +145,16 @@ class Triggers:
         async def matched(user_input: ConversationInput, result: Any) -> str | None:
             device_id = self._hearer(user_input)
             trigger = self._trigger(device_id, name, sentence, fixed)
-            if trigger is not None and _excluded(user_input.text, trigger.get("except")):
+            if trigger is None or _excluded(user_input.text, trigger.get("except")):
                 return None
             slots = {
                 slot: entity.value.strip() if isinstance(entity.value, str) else entity.value
                 for slot, entity in result.entities.items()
             }
-            if trigger is not None:
-                reply = await self._run(device_id, name, {**fixed, **slots}, user_input.language)
-            elif self._has(device_id, name) or self._owns(device_id, sentence):
-                return None
-            else:
-                reply = NOT_HERE
+            reply = await self._run(device_id, name, {**fixed, **slots}, user_input.language)
             self.history.appendleft(Match(time.time(), user_input.text, name, device_id, reply))
             async_dispatcher_send(self.hass, CHANGED)
-            return reply
+            return reply or None
 
         return matched
 
@@ -131,18 +169,6 @@ class Triggers:
             if t.get("sentence") == sentence and (t.get("args") or {}) == fixed:
                 return t
         return None
-
-    def _has(self, device_id: str | None, name: str) -> bool:
-        declared = self.devices.get(device_id or "")
-        return declared is not None and name in declared.actions
-
-    def _owns(self, device_id: str | None, sentence: str) -> bool:
-        declared = self.devices.get(device_id or "")
-        return declared is not None and any(
-            t.get("sentence") == sentence
-            for action in declared.actions.values()
-            for t in action.get("triggers") or []
-        )
 
     def _hearer(self, user_input: ConversationInput) -> str | None:
         if user_input.satellite_id:
@@ -356,10 +382,22 @@ def _node(hass: HomeAssistant, device_id: str | None) -> str | None:
 
 
 async def async_setup(hass: HomeAssistant) -> None:
-    triggers = Triggers(hass)
-    hass.data[DATA] = triggers
-    hass.bus.async_listen(ACTIONS_EVENT, triggers.declared)
+    hass.data[DATA] = Triggers(hass)
     websocket_api.async_register_command(hass, ws_actions)
+
+
+@callback
+def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    triggers: Triggers = hass.data[DATA]
+    entry.async_on_unload(hass.bus.async_listen(ACTIONS_EVENT, triggers.declared))
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, triggers.entry_changed)
+    )
+    entry.async_on_unload(
+        hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, triggers.device_changed)
+    )
+    entry.async_on_unload(triggers.stop)
+    triggers._sync()
 
 
 @websocket_api.websocket_command({vol.Required("type"): "echolocal/actions"})
