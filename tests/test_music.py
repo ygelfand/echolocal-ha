@@ -1,8 +1,9 @@
+import sys
 from types import SimpleNamespace as NS
 
 import pytest
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 
 from custom_components.echolocal import music
 from custom_components.echolocal.music import (
@@ -16,6 +17,7 @@ from custom_components.echolocal.music import (
     searched,
     shelf,
     speakers,
+    waveform,
 )
 
 UNIVERSAL = NS(
@@ -343,6 +345,66 @@ async def test_liking_a_track_not_in_the_library_adds_it():
 async def test_nothing_playing_is_unknown():
     got = await favorite(NS(music=FakeFavorites({})), playing(None), True)
     assert got == {"known": False, "favorite": False, "title": ""}
+
+
+class FakeAnalysis:
+    def __init__(self, answer):
+        self.answer = answer
+        self.asked = []
+
+    async def send_command(self, command, **args):
+        self.asked.append((command, args))
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+STREAMING = NS(
+    current_item=NS(queue_item_id="q1", streamdetails=NS(provider="spotify--x", item_id="7"))
+)
+
+
+@pytest.mark.parametrize(
+    ("answer", "bins"),
+    [([0.0, 0.123456789, 1.0], [0.0, 0.123, 1.0]), (None, [])],
+)
+async def test_waveform_asks_for_the_stream_playing(answer, bins):
+    mass = FakeAnalysis(answer)
+    assert await waveform(mass, STREAMING) == {"queue_item_id": "q1", "bins": bins}
+    assert mass.asked == [
+        (
+            "audio_analysis/wave_form",
+            {"item_id": "7", "provider_instance_id_or_domain": "spotify--x"},
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    ("current", "item"),
+    [(None, ""), (NS(queue_item_id="q1", streamdetails=None), "q1")],
+)
+async def test_waveform_is_empty_without_a_stream(current, item):
+    mass = FakeAnalysis([1.0])
+    assert await waveform(mass, NS(current_item=current)) == {"queue_item_id": item, "bins": []}
+    assert mass.asked == []
+
+
+async def test_waveform_reports_a_music_assistant_error(hass: HomeAssistant, monkeypatch):
+    class MusicAssistantError(Exception):
+        pass
+
+    async def queue_of(hass, player):
+        return FakeAnalysis(MusicAssistantError("Invalid command")), STREAMING
+
+    errors = NS(MusicAssistantError=MusicAssistantError)
+    monkeypatch.setitem(sys.modules, "music_assistant_models", NS(errors=errors))
+    monkeypatch.setitem(sys.modules, "music_assistant_models.errors", errors)
+    monkeypatch.setattr(music, "queue_of", queue_of)
+    music.async_setup(hass)
+    with pytest.raises(HomeAssistantError, match="Invalid command"):
+        await hass.services.async_call(
+            "echolocal", "music_waveform", {"player": "x"}, blocking=True, return_response=True
+        )
 
 
 @pytest.mark.parametrize(

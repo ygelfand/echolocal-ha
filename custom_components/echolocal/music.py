@@ -5,7 +5,7 @@ from typing import Any
 
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_registry as er
 
 from .const import DOMAIN
@@ -32,6 +32,8 @@ RECENT_SCHEMA = vol.Schema(
     }
 )
 PLAYERS_SCHEMA = vol.Schema({vol.Optional("player"): str})
+WAVEFORM_SCHEMA = vol.Schema({vol.Required("player"): str})
+WAVEFORM_DIGITS = 3
 BROWSE = 100
 BROWSE_SCHEMA = vol.Schema(
     {
@@ -247,6 +249,23 @@ async def favorite(mass: Any, queue: Any, want: bool | None) -> dict[str, Any]:
     return {"known": True, "favorite": bool(held and held.favorite), "title": item.name}
 
 
+async def waveform(mass: Any, queue: Any) -> dict[str, Any]:
+    current = queue.current_item
+    if current is None:
+        return {"queue_item_id": "", "bins": []}
+    bins = None
+    if stream := current.streamdetails:
+        bins = await mass.send_command(
+            "audio_analysis/wave_form",
+            item_id=stream.item_id,
+            provider_instance_id_or_domain=stream.provider,
+        )
+    return {
+        "queue_item_id": current.queue_item_id,
+        "bins": [round(b, WAVEFORM_DIGITS) for b in bins or []],
+    }
+
+
 async def queue_of(hass: HomeAssistant, player: str) -> tuple[Any, Any]:
     mass, p = found(hass, player)
     if queue := await mass.player_queues.get_active_queue(p.player_id):
@@ -310,6 +329,15 @@ def async_setup(hass: HomeAssistant) -> None:
         mass, queue = await queue_of(hass, call.data["player"])
         return await favorite(mass, queue, call.data.get("favorite"))
 
+    async def music_waveform(call: ServiceCall) -> ServiceResponse:
+        mass, queue = await queue_of(hass, call.data["player"])
+        from music_assistant_models.errors import MusicAssistantError
+
+        try:
+            return await waveform(mass, queue)
+        except MusicAssistantError as err:
+            raise HomeAssistantError(f"Music Assistant waveform: {err}") from err
+
     for name, handler, schema in (
         ("music_browse", music_browse, BROWSE_SCHEMA),
         ("music_favorite", music_favorite, FAVORITE_SCHEMA),
@@ -319,6 +347,7 @@ def async_setup(hass: HomeAssistant) -> None:
         ("music_queue", music_queue, QUEUE_SCHEMA),
         ("music_recent", music_recent, RECENT_SCHEMA),
         ("music_recommendations", music_recommendations, RECOMMENDATIONS_SCHEMA),
+        ("music_waveform", music_waveform, WAVEFORM_SCHEMA),
     ):
         hass.services.async_register(
             DOMAIN, name, handler, schema=schema, supports_response=SupportsResponse.ONLY

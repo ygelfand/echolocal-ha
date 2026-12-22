@@ -103,6 +103,13 @@
         "favorite": { "name": "Favorite", "description": "Add the track to favorites, or remove it. Leave out to only read." }
       }
     },
+    "music_waveform": {
+      "name": "Music Assistant waveform",
+      "description": "Returns the loudness of the track playing on a Music Assistant player, from 0 to 1 in even steps from start to end. Empty when Music Assistant has not analyzed the track.",
+      "fields": {
+        "player": { "name": "Player", "description": "A Music Assistant player entity, player ID, or a device's Sendspin client ID." }
+      }
+    },
     "music_play": {
       "name": "Play from the Music Assistant queue",
       "description": "Plays a track from a Music Assistant player's queue.",

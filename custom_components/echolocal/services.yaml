@@ -106,6 +106,13 @@ music_favorite:
     favorite:
       selector:
         boolean:
+music_waveform:
+  fields:
+    player:
+      required: true
+      example: "aabbccddeeff"
+      selector:
+        text:
 music_play:
   fields:
     player:
