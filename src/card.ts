@@ -18,6 +18,7 @@ import { disabledSegments, enable } from "./registry";
 import { lookOf, type Lens } from "./boards";
 import { DEFAULT_THEME, INKS, THEMES, panel, show, type Box, type Screen } from "./show";
 import {
+  activeWakeWords,
   activity,
   deviceName,
   findSatellites,
@@ -74,11 +75,6 @@ type Opened = {
   kind: Kind;
   slot: number;
 };
-
-interface SatelliteConfiguration {
-  active_wake_words: string[];
-  available_wake_words: { id: string; wake_word: string }[];
-}
 
 @customElement("echolocal-satellite-card")
 export class EchoLocalSatelliteCard extends LitElement {
@@ -152,16 +148,7 @@ export class EchoLocalSatelliteCard extends LitElement {
   }
 
   private async ask(satellite: string) {
-    try {
-      const answer = await this.hass.callWS<SatelliteConfiguration>({
-        type: "assist_satellite/get_configuration",
-        entity_id: satellite,
-      });
-      const names = new Map(answer.available_wake_words.map((w) => [w.id, w.wake_word]));
-      this.running = answer.active_wake_words.map((id) => names.get(id) ?? id);
-    } catch {
-      this.running = [];
-    }
+    this.running = (await activeWakeWords(this.hass, satellite)).map((word) => word.name);
   }
 
   private slotOf(state: Satellite, assistant: number): number {
@@ -237,7 +224,7 @@ export class EchoLocalSatelliteCard extends LitElement {
                 picked: this.picked,
                 divisible: [...state.segments, ...this.switchedOff(state)].some(Boolean),
                 lux: this.lux(state),
-                body: look.body === true,
+                body: look.body,
               },
               {
                 ring: () => this.open({ kind: "ring", slot: 0 }),

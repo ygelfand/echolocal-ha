@@ -7,8 +7,6 @@ import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "./types";
 import styles from "./wakewords.css";
 
-const RESTART = "Restart Home Assistant to apply wake word changes.";
-
 export interface WakeWord {
   id: string;
   wake_word: string;
@@ -42,7 +40,7 @@ export class EchoLocalWakeWords extends LitElement {
 
   @property({ attribute: false }) hass!: HomeAssistant;
 
-  // The spoken words some device has selected, so an entry can say whether anything listens for it.
+  // The ids some device is listening for, so an entry can say whether anything uses it.
   @property({ attribute: false }) inUse: Set<string> = new Set();
 
   @state() private words: WakeWord[] = [];
@@ -118,7 +116,7 @@ export class EchoLocalWakeWords extends LitElement {
       ...(word.trained_languages.length ? [word.trained_languages.join(", ")] : []),
     ];
 
-    const used = this.inUse.has(word.wake_word);
+    const used = this.inUse.has(word.id);
 
     return html`<tr data-bad=${String(word.problems.length > 0)} data-used=${String(used)}>
       <td class="say">
@@ -170,7 +168,7 @@ export class EchoLocalWakeWords extends LitElement {
     }
 
     this.busy = true;
-    this.said = RESTART;
+    this.said = "";
 
     for (const file of models) {
       const body = new FormData();
@@ -208,13 +206,11 @@ export class EchoLocalWakeWords extends LitElement {
       wake_word_id: word.id,
       wake_word: spoken,
     });
-    this.said = RESTART;
     await this.refresh();
   }
 
   private async discard(word: WakeWord) {
     await this.hass.callWS({ type: "echolocal/wake_words/delete", wake_word_id: word.id });
-    this.said = RESTART;
     await this.refresh();
   }
 

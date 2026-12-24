@@ -5,7 +5,13 @@ import { customElement, property, state } from "lit/decorators.js";
 
 import { KEYS_READY } from "../keys";
 import { register } from "../nav";
-import { deviceName, findSatellites, resolve } from "../satellite";
+import {
+  activeWakeWords,
+  deviceName,
+  findSatellites,
+  resolve,
+  type ActiveWakeWord,
+} from "../satellite";
 import type { HomeAssistant } from "../types";
 import { listWakeWords, type WakeWord } from "../wakewords";
 
@@ -21,6 +27,11 @@ register({
   admin: true,
 });
 
+interface Listening {
+  name: string;
+  words: ActiveWakeWord[];
+}
+
 @customElement("echolocal-words")
 export class EchoLocalWords extends LitElement {
   static styles = unsafeCSS(styles);
@@ -29,6 +40,8 @@ export class EchoLocalWords extends LitElement {
 
   @state() private words: WakeWord[] = [];
   @state() private asked = false;
+  @state() private listening: Listening[] = [];
+  private heard = "";
 
   private again = () => this.requestUpdate();
 
@@ -42,6 +55,38 @@ export class EchoLocalWords extends LitElement {
     window.removeEventListener(KEYS_READY, this.again);
   }
 
+  protected willUpdate() {
+    if (!this.hass) return;
+
+    const devices = findSatellites(this.hass).flatMap((device) => {
+      const found = resolve(this.hass, device.id);
+      if (!found?.satellite) return [];
+      const watched = [
+        found.satellite,
+        ...(found.by.get("wake_word") ?? []).map((entity) => entity.entity_id),
+      ];
+      const states = watched.map((id) => this.hass.states[id]?.state);
+      states[0] = String(states[0] === "unavailable");
+      return [
+        { name: deviceName(device), satellite: found.satellite, key: [...watched, ...states].join() },
+      ];
+    });
+    const key = devices.map((device) => device.key).join("\n");
+    if (key === this.heard) return;
+    this.heard = key;
+    void this.listen(devices, key);
+  }
+
+  private async listen(devices: { name: string; satellite: string }[], key: string) {
+    const all = await Promise.all(
+      devices.map(async ({ name, satellite }) => ({
+        name,
+        words: await activeWakeWords(this.hass, satellite),
+      }))
+    );
+    if (key === this.heard) this.listening = all.filter((one) => one.words.length);
+  }
+
   protected updated() {
     if (this.asked || !this.hass) return;
 
@@ -52,16 +97,16 @@ export class EchoLocalWords extends LitElement {
   render() {
     if (!this.hass) return nothing;
 
-    const chosen = this.chosen();
+    const chosen = this.listening;
 
     // A device can be listening for a wake word whose library entry has since broken, which is the one
     // failure nobody would otherwise notice: core stops offering it and the device just never wakes.
     const broken = new Set(
-      this.words.filter((word) => word.problems.length && word.wake_word).map((w) => w.wake_word)
+      this.words.filter((word) => word.problems.length).map((word) => word.id)
     );
 
     // What some device has picked, which is what tells a library entry apart from a file doing nothing.
-    const inUse = new Set(chosen.flatMap((one) => one.words));
+    const inUse = new Set(chosen.flatMap((one) => one.words.map((word) => word.id)));
 
     return html`
       <h2 class="first">Listening for</h2>
@@ -74,9 +119,11 @@ export class EchoLocalWords extends LitElement {
                   (word) =>
                     html`<span
                       class="word"
-                      data-gone=${String(broken.has(word))}
-                      title=${broken.has(word) ? "Its library entry is broken, so it is not offered" : ""}
-                      >${word}</span
+                      data-gone=${String(broken.has(word.id))}
+                      title=${broken.has(word.id)
+                        ? "Its library entry is broken, so it is not offered"
+                        : ""}
+                      >${word.name}</span
                     >`
                 )}
               </div>`
@@ -93,24 +140,6 @@ export class EchoLocalWords extends LitElement {
       </div>
       <echolocal-wake-words .hass=${this.hass} .inUse=${inUse}></echolocal-wake-words>
     `;
-  }
-
-  // What each device has selected. Home Assistant makes these selects itself for an assist satellite, and
-  // names them wake_word — matching the entity id instead catches the ring animation and the chime, which
-  // are named for the wake word but are not one.
-  private chosen(): { name: string; words: string[] }[] {
-    return findSatellites(this.hass)
-      .map((device) => {
-        const state = resolve(this.hass, device.id);
-        // no_wake_word is how an assistant says it is not listening for anything, not a wake word.
-        const words = (state?.by.get("wake_word") ?? [])
-          .map((entity) => this.hass.states[entity.entity_id]?.state)
-          .filter((word) => word !== "no_wake_word")
-          .filter((word): word is string => !!word && word !== "unknown" && word !== "None");
-
-        return { name: deviceName(device), words };
-      })
-      .filter((one) => one.words.length);
   }
 
   private async load() {

@@ -114,6 +114,32 @@ export function wakeButtons(state: Satellite): string[] {
   return (state.by.get("wake_assistant") ?? []).map((e) => e.entity_id);
 }
 
+export interface ActiveWakeWord {
+  id: string;
+  name: string;
+}
+
+interface SatelliteConfiguration {
+  active_wake_words: string[];
+  available_wake_words: { id: string; wake_word: string }[];
+}
+
+export async function activeWakeWords(
+  hass: HomeAssistant,
+  satellite: string,
+): Promise<ActiveWakeWord[]> {
+  try {
+    const answer = await hass.callWS<SatelliteConfiguration>({
+      type: "assist_satellite/get_configuration",
+      entity_id: satellite,
+    });
+    const names = new Map(answer.available_wake_words.map((w) => [w.id, w.wake_word]));
+    return answer.active_wake_words.map((id) => ({ id, name: names.get(id) ?? id }));
+  } catch {
+    return [];
+  }
+}
+
 export interface Lit {
   rgb: [number, number, number];
   level: number;

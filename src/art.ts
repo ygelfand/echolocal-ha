@@ -3,6 +3,8 @@
 
 import { svg, type SVGTemplateResult } from "lit";
 
+import type { Body } from "./boards";
+
 export const SEGMENTS = 12;
 
 const GAP = 2.2;
@@ -32,7 +34,7 @@ export interface ArtState {
   // a device with no light sensor.
   lux: Lux | null;
 
-  body: boolean;
+  body?: Body;
 }
 
 export interface Lux {
@@ -56,10 +58,12 @@ export function art(
     volume: (step: number) => void;
   }
 ): SVGTemplateResult {
+  const puck = state.body === "puck";
+  const ring = puck ? { outer: 84, inner: 77, top: 75 } : { outer: 93, inner: 82, top: 79 };
   const paths = Array.from({ length: SEGMENTS }, (_, i) => {
     const from = -90 + (360 / SEGMENTS) * i + GAP / 2;
     const to = -90 + (360 / SEGMENTS) * (i + 1) - GAP / 2;
-    return annulus(93, 82, from, to);
+    return annulus(ring.outer, ring.inner, from, to);
   });
 
   return svg`
@@ -74,9 +78,10 @@ export function art(
         </filter>
       </defs>
 
-      ${state.body ? body() : nothingPath()}
+      ${state.body === "tower" ? tower() : nothingPath()}
 
-      <circle cx=${CX} cy=${CY} r="97" fill="var(--el-shell)"></circle>
+      ${puck ? fabric() : nothingPath()}
+      <circle cx=${CX} cy=${CY} r=${puck ? 87 : 97} fill="var(--el-shell)"></circle>
       <circle cx=${CX} cy=${CY} r="97" fill="none" stroke="var(--el-edge)" stroke-width="1"></circle>
 
       <g class="halo" filter="url(#blur)" style="opacity:${state.glow}">
@@ -98,8 +103,8 @@ export function art(
         ></path>`
       )}
 
-      <circle cx=${CX} cy=${CY} r="79" fill="url(#top)"></circle>
-      <circle cx=${CX} cy=${CY} r="79" fill="none" stroke="var(--el-edge)" stroke-width="1"></circle>
+      <circle cx=${CX} cy=${CY} r=${ring.top} fill="url(#top)"></circle>
+      <circle cx=${CX} cy=${CY} r=${ring.top} fill="none" stroke="var(--el-edge)" stroke-width="1"></circle>
 
       ${state.lux
         ? svg`<text
@@ -174,7 +179,28 @@ function nothingPath() {
 const BODY_BOTTOM = CY + 70;
 const FOOT = 16;
 
-function body() {
+const weave = svg`
+  <pattern id="weave" width="4" height="4" patternUnits="userSpaceOnUse">
+    <circle cx="1" cy="1" r="0.7" fill="var(--el-weave)"></circle>
+    <circle cx="3" cy="3" r="0.7" fill="var(--el-weave)"></circle>
+  </pattern>
+`;
+
+function fabric() {
+  return svg`
+    <defs>
+      <radialGradient id="cloth">
+        <stop offset="86%" stop-color="var(--el-cloth)"></stop>
+        <stop offset="100%" stop-color="var(--el-cloth-dark)"></stop>
+      </radialGradient>
+      ${weave}
+    </defs>
+    <circle cx=${CX} cy=${CY} r="99" fill="url(#cloth)"></circle>
+    <circle cx=${CX} cy=${CY} r="99" fill="url(#weave)"></circle>
+  `;
+}
+
+function tower() {
   const side = `M3 ${CY}V${BODY_BOTTOM}A97 ${FOOT} 0 0 0 197 ${BODY_BOTTOM}V${CY}Z`;
   const foot = `M3 ${BODY_BOTTOM - 10}A97 ${FOOT} 0 0 0 197 ${BODY_BOTTOM - 10}V${BODY_BOTTOM}A97 ${FOOT} 0 0 1 3 ${BODY_BOTTOM}Z`;
   return svg`
@@ -185,10 +211,7 @@ function body() {
         <stop offset="62%" stop-color="var(--el-cloth)"></stop>
         <stop offset="100%" stop-color="var(--el-cloth-dark)"></stop>
       </linearGradient>
-      <pattern id="weave" width="4" height="4" patternUnits="userSpaceOnUse">
-        <circle cx="1" cy="1" r="0.7" fill="var(--el-weave)"></circle>
-        <circle cx="3" cy="3" r="0.7" fill="var(--el-weave)"></circle>
-      </pattern>
+      ${weave}
     </defs>
     <ellipse cx=${CX} cy=${BODY_BOTTOM + 6} rx="92" ry=${FOOT} fill="var(--el-cast)"></ellipse>
     <path d=${side} fill="url(#cloth)"></path>
