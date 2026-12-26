@@ -39,6 +39,7 @@ from .const import (
 from .relay import UNREACHABLE, RefusedKey, cloudflare_servers, turn_error
 
 SCHEMA = vol.Schema({vol.Required(CONF_SIDEBAR, default=True): bool})
+CLOUDFLARE_TURN = "https://dash.cloudflare.com/?to=/:account/realtime/turn"
 PASSWORD = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
@@ -93,6 +94,7 @@ class EchoLocalOptionsFlow(OptionsFlow):
         return self.async_show_form(
             step_id="init",
             errors=errors,
+            description_placeholders={"cloudflare_turn": CLOUDFLARE_TURN},
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_SIDEBAR, default=options.get(CONF_SIDEBAR, True)): bool,

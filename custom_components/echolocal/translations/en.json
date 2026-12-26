@@ -36,10 +36,13 @@
           },
           "cloudflare": {
             "name": "Cloudflare TURN",
-            "description": "Relays calls through Cloudflare. Create a TURN app in the Cloudflare dashboard under Realtime, TURN Server: https://dash.cloudflare.com/?to=/:account/realtime/turn",
+            "description": "Relays calls through Cloudflare. Create a TURN app in the Cloudflare dashboard under Realtime, TURN Server.",
             "data": {
               "key_id": "Turn Token ID",
               "secret": "API Token"
+            },
+            "data_description": {
+              "key_id": "From [TURN Server]({cloudflare_turn}) in the Cloudflare dashboard"
             }
           }
         }
