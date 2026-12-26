@@ -83,7 +83,7 @@ export class EchoLocalCall extends LitElement {
   private local?: MediaStream;
   private remote?: MediaStream;
   private connected = false;
-  private unsubscribe?: () => void;
+  private call?: AbortController;
 
   private readonly resized = () => {
     this.full = !!this.sheet && this.shadowRoot?.fullscreenElement === this.sheet;
@@ -97,7 +97,7 @@ export class EchoLocalCall extends LitElement {
   disconnectedCallback() {
     document.removeEventListener("fullscreenchange", this.resized);
     if (this.full) void document.exitFullscreen();
-    this.hangUp();
+    this.release();
     super.disconnectedCallback();
   }
 
@@ -106,14 +106,26 @@ export class EchoLocalCall extends LitElement {
   }
 
   private async start(video: boolean) {
+    this.release();
+    const call = new AbortController();
+    this.call = call;
     this.video = video;
     this.phase = "calling";
     this.reason = "";
     try {
       this.connected = false;
       const servers = iceServers(this.hass);
-      this.local = await navigator.mediaDevices.getUserMedia({ audio: true, video });
+      const local = await navigator.mediaDevices.getUserMedia({ audio: true, video });
+      if (call.signal.aborted) {
+        for (const track of local.getTracks()) track.stop();
+        return;
+      }
+      this.local = local;
       const pc = new RTCPeerConnection({ iceServers: await servers });
+      if (call.signal.aborted) {
+        pc.close();
+        return;
+      }
       this.pc = pc;
       this.remote = new MediaStream();
       pc.ontrack = (e) => {
@@ -124,19 +136,31 @@ export class EchoLocalCall extends LitElement {
         if (pc.connectionState === "connected") this.connected = true;
         if (pc.connectionState === "failed") this.ended("dropped");
       };
-      for (const track of this.local.getTracks()) pc.addTrack(track, this.local);
+      for (const track of local.getTracks()) pc.addTrack(track, local);
       const sending = pc.getTransceivers().find((t) => t.sender.track?.kind === "video");
       if (sending) preferH264(sending);
       if (!video && this.camera) pc.addTransceiver("video", { direction: "recvonly" });
 
       await pc.setLocalDescription(await pc.createOffer());
       await gathered(pc);
-      if (this.phase !== "calling" || !this.hass.connection) return;
+      if (call.signal.aborted) return;
+      const connection = this.hass.connection;
+      if (!connection) throw new Error("not connected to Home Assistant");
 
-      const size = this.local.getVideoTracks()[0]?.getSettings();
+      const lost = () => {
+        if (this.phase === "calling" || this.phase === "ringing") this.ended("failed");
+      };
+      connection.addEventListener?.("disconnected", lost);
+      call.signal.addEventListener("abort", () =>
+        connection.removeEventListener?.("disconnected", lost)
+      );
 
-      this.unsubscribe = await this.hass.connection.subscribeMessage<Signal>(
-        (signal) => void this.heard(signal),
+      const size = local.getVideoTracks()[0]?.getSettings();
+
+      const unsubscribe = await connection.subscribeMessage<Signal>(
+        (signal) => {
+          if (!call.signal.aborted) void this.heard(signal);
+        },
         {
           type: "echolocal/call",
           device_id: this.deviceId,
@@ -144,10 +168,19 @@ export class EchoLocalCall extends LitElement {
           video,
           width: size?.width ?? 0,
           height: size?.height ?? 0,
-        }
+        },
+        // Home Assistant's connection sends live subscriptions again after a reconnect.
+        { resubscribe: false }
       );
+      const forget = () => void Promise.resolve(unsubscribe()).catch(() => undefined);
+      if (call.signal.aborted) {
+        forget();
+        return;
+      }
+      call.signal.addEventListener("abort", forget);
       this.attach();
     } catch (err) {
+      if (call.signal.aborted) return;
       console.warn("echolocal call failed", err);
       this.ended("failed");
     }
@@ -198,6 +231,8 @@ export class EchoLocalCall extends LitElement {
   }
 
   private release() {
+    this.call?.abort();
+    this.call = undefined;
     this.blocked = false;
     this.pc?.close();
     this.pc = undefined;
@@ -207,17 +242,9 @@ export class EchoLocalCall extends LitElement {
   }
 
   private ended(reason: string) {
-    this.unsubscribe = undefined;
     this.release();
     this.reason = reason === "dropped" && !this.connected ? "unreached" : reason;
     this.phase = "ended";
-  }
-
-  private hangUp() {
-    const stop = this.unsubscribe;
-    this.unsubscribe = undefined;
-    stop?.();
-    this.release();
   }
 
   private toggleMute() {
@@ -240,7 +267,7 @@ export class EchoLocalCall extends LitElement {
 
   private close() {
     if (this.full) void document.exitFullscreen();
-    this.hangUp();
+    this.release();
     this.dispatchEvent(new CustomEvent("closed", { bubbles: true, composed: true }));
   }
 

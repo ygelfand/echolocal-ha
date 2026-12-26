@@ -96,8 +96,12 @@ export interface HomeAssistant {
     // the logbook serves history and live turns down one channel.
     subscribeMessage<T>(
       callback: (message: T) => void,
-      request: Record<string, unknown>
-    ): Promise<() => void>;
+      request: Record<string, unknown>,
+      options?: { resubscribe?: boolean }
+    ): Promise<() => void | Promise<void>>;
+
+    addEventListener?(event: "disconnected", callback: () => void): void;
+    removeEventListener?(event: "disconnected", callback: () => void): void;
   };
 }
 
