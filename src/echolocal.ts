@@ -1,6 +1,7 @@
 // One bundle for both: the integration loads it on every dashboard for the card, and points the sidebar
 // panel at the same file so the browser reuses this module rather than defining the elements twice.
 
+import "./callcard";
 import "./card";
 import "./panel";
 
@@ -25,6 +26,16 @@ if (!window.customCards.some((card) => card.type === "echolocal-satellite-card")
     type: "echolocal-satellite-card",
     name: "EchoLocal Satellite",
     description: "An EchoLocal satellite, drawn as itself, with its controls live.",
+    preview: true,
+    documentationURL: "https://github.com/ygelfand/echolocal-ha",
+  });
+}
+
+if (!window.customCards.some((card) => card.type === "echolocal-call-card")) {
+  window.customCards.push({
+    type: "echolocal-call-card",
+    name: "EchoLocal Call",
+    description: "Call one or more EchoLocal and LANovo devices.",
     preview: true,
     documentationURL: "https://github.com/ygelfand/echolocal-ha",
   });

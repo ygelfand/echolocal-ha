@@ -23,7 +23,17 @@ const ENDED: Record<string, string> = {
   unavailable: "Not taking calls",
   failed: "Call failed",
   dropped: "Connection lost",
+  unreached: "Couldn't connect from this network",
 };
+
+async function iceServers(hass: HomeAssistant): Promise<RTCIceServer[]> {
+  try {
+    return await hass.callWS<RTCIceServer[]>({ type: "web_rtc/ice_servers" });
+  } catch (err) {
+    console.warn("echolocal call has no ICE servers", err);
+    return [];
+  }
+}
 
 function gathered(pc: RTCPeerConnection): Promise<void> {
   if (pc.iceGatheringState === "complete") return Promise.resolve();
@@ -54,6 +64,7 @@ export class EchoLocalCall extends LitElement {
   @property() deviceId = "";
   @property() name = "";
   @property({ type: Boolean }) camera = false;
+  @property() begin?: "audio" | "video";
 
   @state() private phase: Phase = "choose";
   @state() private reason = "";
@@ -70,6 +81,7 @@ export class EchoLocalCall extends LitElement {
   private pc?: RTCPeerConnection;
   private local?: MediaStream;
   private remote?: MediaStream;
+  private connected = false;
   private unsubscribe?: () => void;
 
   private readonly resized = () => {
@@ -88,13 +100,19 @@ export class EchoLocalCall extends LitElement {
     super.disconnectedCallback();
   }
 
+  protected firstUpdated() {
+    if (this.begin) void this.start(this.begin === "video");
+  }
+
   private async start(video: boolean) {
     this.video = video;
     this.phase = "calling";
     this.reason = "";
     try {
+      this.connected = false;
+      const servers = iceServers(this.hass);
       this.local = await navigator.mediaDevices.getUserMedia({ audio: true, video });
-      const pc = new RTCPeerConnection();
+      const pc = new RTCPeerConnection({ iceServers: await servers });
       this.pc = pc;
       this.remote = new MediaStream();
       pc.ontrack = (e) => {
@@ -102,6 +120,7 @@ export class EchoLocalCall extends LitElement {
         this.attach();
       };
       pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "connected") this.connected = true;
         if (pc.connectionState === "failed") this.ended("dropped");
       };
       for (const track of this.local.getTracks()) pc.addTrack(track, this.local);
@@ -189,7 +208,7 @@ export class EchoLocalCall extends LitElement {
   private ended(reason: string) {
     this.unsubscribe = undefined;
     this.release();
-    this.reason = reason;
+    this.reason = reason === "dropped" && !this.connected ? "unreached" : reason;
     this.phase = "ended";
   }
 

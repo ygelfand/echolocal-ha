@@ -103,6 +103,14 @@ export interface HomeAssistant {
 
 export type Shell = "grey" | "black" | "white" | "charcoal";
 
+export type CallLook = "compact" | "tiles" | "full";
+
+export interface CallCardConfig {
+  type?: string;
+  devices?: string[];
+  look?: CallLook;
+}
+
 export interface CardConfig {
   type?: string;
   device_id: string;

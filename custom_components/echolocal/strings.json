@@ -20,8 +20,38 @@
         "data": {
           "sidebar": "Show the EchoLocal dashboard in the sidebar",
           "panel_users": "Users device screens may show dashboards as"
+        },
+        "sections": {
+          "turn": {
+            "name": "TURN server",
+            "description": "Relays calls from outside your network when a direct connection fails. Every Home Assistant user receives this login.",
+            "data": {
+              "urls": "Addresses",
+              "username": "Username",
+              "credential": "Password"
+            },
+            "data_description": {
+              "urls": "For example turn:turn.example.com:3478"
+            }
+          },
+          "cloudflare": {
+            "name": "Cloudflare TURN",
+            "description": "Relays calls through Cloudflare. Create a key in the Cloudflare dashboard under Realtime, TURN Server.",
+            "data": {
+              "key_id": "Key ID",
+              "secret": "Key secret"
+            }
+          }
         }
       }
+    },
+    "error": {
+      "turn_url": "TURN server addresses start with turn:, turns: or stun:.",
+      "turn_login": "Enter the TURN server's username and password.",
+      "turn_missing": "Enter the TURN server's address.",
+      "cloudflare_missing": "Enter both the Cloudflare key ID and secret.",
+      "cloudflare_refused": "Cloudflare refused the key ID or secret.",
+      "cloudflare_unreachable": "Cloudflare did not answer. Try again."
     }
   },
   "entity": {
@@ -69,6 +99,10 @@
         "offset": { "name": "Offset", "description": "The first byte to return." },
         "length": { "name": "Length", "description": "How many bytes to return." }
       }
+    },
+    "stun_servers": {
+      "name": "List STUN servers",
+      "description": "The STUN servers a device uses to answer a call from outside its network."
     },
     "ping": {
       "name": "Ping",

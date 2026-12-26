@@ -6,7 +6,7 @@
 import { LitElement, html, nothing, unsafeCSS } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { HOLD, SEGMENTS, art, type Lux, type Segment } from "./art";
+import { HOLD, art } from "./art";
 import { actionOf } from "./audio";
 import "./call";
 import styles from "./card.css";
@@ -16,20 +16,28 @@ import { KEYS_READY } from "./keys";
 import { components, compose, diagnostics, settings, wakeWordOf, type Widget } from "./layout";
 import { disabledSegments, enable } from "./registry";
 import { lookOf, type Lens } from "./boards";
-import { DEFAULT_THEME, INKS, THEMES, panel, show, type Box, type Screen } from "./show";
+import {
+  ACTIVITY,
+  doingOf,
+  entityOf,
+  glowOf,
+  luxOf,
+  screenOf,
+  segmentsOf,
+  shellOf,
+} from "./portrait";
+import { panel, show, type Box } from "./show";
 import {
   activeWakeWords,
-  activity,
   deviceName,
   findSatellites,
   isOn,
-  lit,
   resolve,
   wakeButtons,
   type Satellite,
 } from "./satellite";
 import { SWATCHES } from "./swatches";
-import type { CardConfig, HomeAssistant, Kind, Section, Shell } from "./types";
+import type { CardConfig, HomeAssistant, Kind, Section } from "./types";
 
 const LABELS: Record<string, string> = {
   device_id: "Device",
@@ -51,24 +59,6 @@ const ICON: Record<Kind | "follow" | "close", string> = {
   follow: "mdi:backup-restore",
   close: "mdi:check",
 };
-
-const ACTIVITY: Record<string, string> = {
-  idle: "Idle",
-  listening: "Listening",
-  processing: "Thinking",
-  responding: "Speaking",
-  playing: "Playing",
-  unavailable: "Unavailable",
-  unknown: "Unknown",
-};
-
-const LUX_FULL = 2500;
-
-// 0 to 1 on a log scale, because that is how brightness reads: 10 to 100 looks like 100 to 1000.
-function litness(lux: number): number {
-  const at = Math.log10(Math.max(lux, 1)) / Math.log10(LUX_FULL);
-  return Math.min(1, Math.max(0, at));
-}
 
 // Which assistant a popup is for, when it is one of several. Zero everywhere else.
 type Opened = {
@@ -158,39 +148,6 @@ export class EchoLocalSatelliteCard extends LitElement {
     return found < 0 ? assistant : found + 1;
   }
 
-  // The shell the artwork wears: a real colour set in the config forces it, otherwise the device's own
-  // detected colour, and grey when it has not reported one (or reads unknown).
-  // A turn is what the headline is for. With no turn to report, the speaker still has something to
-  // say: music from a group plays without the satellite leaving idle.
-  private doing(state: Satellite): string {
-    const turn = activity(this.hass, state.satellite);
-    if (turn !== "idle") return turn;
-
-    const player = state.player ? this.hass?.states?.[state.player]?.state : undefined;
-    return player === "playing" ? "playing" : turn;
-  }
-
-  private shellFor(state: Satellite): Shell {
-    if (lookOf(state.board).shape !== "dot") return "charcoal";
-
-    const forced = this.config?.shell;
-    if (forced && forced !== "auto") return forced;
-
-    const id = state.by.get("hardware_color")?.[0]?.entity_id;
-    const detected = id ? this.hass.states[id]?.state : undefined;
-    return detected === "black" || detected === "white" ? detected : "grey";
-  }
-
-  // What the room measures, or null when the board's light sensor never answered — then the middle of the
-  // face stays empty rather than reading unknown.
-  private lux(state: Satellite): Lux | null {
-    const id = state.by.get("lux")?.[0]?.entity_id;
-    const reading = id ? Number(this.hass.states[id]?.state) : NaN;
-    if (Number.isNaN(reading)) return null;
-
-    return { value: reading, lit: litness(reading) };
-  }
-
   render() {
     if (!this.hass || !this.config) return nothing;
 
@@ -199,7 +156,7 @@ export class EchoLocalSatelliteCard extends LitElement {
       return html`<ha-card><div class="missing">Device not found</div></ha-card>`;
     }
 
-    const doing = this.doing(state);
+    const doing = doingOf(this.hass, state);
     const look = lookOf(state.board);
 
     return html`
@@ -207,7 +164,7 @@ export class EchoLocalSatelliteCard extends LitElement {
         <div class="frame" data-shape=${look.shape}>
           <div
             class="art"
-            data-shell=${this.shellFor(state)}
+            data-shell=${shellOf(this.hass, state, this.config.shell)}
             data-activity=${doing}
             style=${look.shape === "dot" ? "" : `max-width:${look.width}px`}
           >
@@ -217,13 +174,13 @@ export class EchoLocalSatelliteCard extends LitElement {
                 ? this.show(state, doing, look.lens)
                 : art(
               {
-                segments: this.segments(state),
-                glow: this.glow(state),
+                segments: segmentsOf(this.hass, state),
+                glow: glowOf(this.hass, state),
                 muted: isOn(this.hass, state.mute),
                 holding: this.holding,
                 picked: this.picked,
                 divisible: [...state.segments, ...this.switchedOff(state)].some(Boolean),
-                lux: this.lux(state),
+                lux: luxOf(this.hass, state),
                 body: look.body,
               },
               {
@@ -265,9 +222,9 @@ export class EchoLocalSatelliteCard extends LitElement {
     return show(
       {
         lens,
-        screen: this.screen(state, doing),
+        screen: screenOf(this.hass, state, doing, this.now),
         muted: isOn(this.hass, state.mute),
-        covered: isOn(this.hass, this.entity(state, "camera_covered")),
+        covered: isOn(this.hass, entityOf(state, "camera_covered")),
       },
       {
         screen: () => this.open({ kind: "screen", slot: 0 }),
@@ -280,68 +237,14 @@ export class EchoLocalSatelliteCard extends LitElement {
 
   private panel(state: Satellite, doing: string, picture: string, box: Box) {
     return panel(
-      { picture, box, screen: this.screen(state, doing), muted: isOn(this.hass, state.mute) },
+      {
+        picture,
+        box,
+        screen: screenOf(this.hass, state, doing, this.now),
+        muted: isOn(this.hass, state.mute),
+      },
       () => this.open({ kind: "screen", slot: 0 })
     );
-  }
-
-  private entity(state: Satellite, name: string): string | undefined {
-    return state.by.get(name)?.[0]?.entity_id;
-  }
-
-  private value(state: Satellite, name: string): string | undefined {
-    const id = this.entity(state, name);
-    return id ? this.hass.states[id]?.state : undefined;
-  }
-
-  private screen(state: Satellite, doing: string): Screen {
-    const palette = THEMES[this.value(state, "theme") ?? ""] ?? THEMES[DEFAULT_THEME];
-    const lit = Number(this.value(state, "screen_brightness") ?? this.value(state, "backlight"));
-    const zone = this.hass.config?.time_zone;
-
-    const parts = new Intl.DateTimeFormat(undefined, {
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: this.value(state, "clock_format") === "12 hour",
-      timeZone: zone,
-    }).formatToParts(this.now);
-    const time = parts
-      .filter((p) => p.type === "hour" || p.type === "minute" || p.type === "literal")
-      .map((p) => p.value)
-      .join("")
-      .trim();
-
-    const date =
-      this.value(state, "clock_date") === "on"
-        ? new Intl.DateTimeFormat(undefined, {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-            timeZone: zone,
-          }).format(this.now)
-        : null;
-
-    return {
-      palette,
-      ink: INKS[this.value(state, "clock_color") ?? ""] ?? palette.text,
-      lit: Number.isNaN(lit) ? 1 : 0.15 + 0.85 * Math.min(1, Math.max(0, lit / 100)),
-      time,
-      date,
-      size: this.value(state, "clock_size") ?? "",
-      place: this.value(state, "clock_position") ?? "",
-      line: this.playing(state, doing),
-    };
-  }
-
-  private playing(state: Satellite, doing: string): string {
-    if (doing !== "idle" && doing !== "playing") return ACTIVITY[doing] ?? doing;
-
-    const player = state.player ? this.hass.states[state.player] : undefined;
-    const title = player?.attributes.media_title ?? this.value(state, "sendspin_title");
-    const artist = player?.attributes.media_artist ?? this.value(state, "sendspin_artist");
-    if (doing !== "playing" || !title) return "";
-
-    return artist ? `${title} · ${artist}` : String(title);
   }
 
   private foot(state: Satellite, doing: string) {
@@ -435,26 +338,6 @@ export class EchoLocalSatelliteCard extends LitElement {
         )}
       </div>
     </div>`;
-  }
-
-  // A segment shows its own color when somebody has overridden it, the ring's color otherwise, and
-  // nothing when the ring is off.
-  private segments(state: Satellite): Segment[] {
-    const ring = lit(this.hass, state.ring);
-
-    return Array.from({ length: SEGMENTS }, (_, i) => {
-      const show = lit(this.hass, state.segments[i]) ?? ring;
-
-      return {
-        fill: show ? `rgb(${show.rgb.join(",")})` : "var(--el-ring-off)",
-        opacity: show ? 0.25 + 0.75 * show.level : 1,
-      };
-    });
-  }
-
-  private glow(state: Satellite): number {
-    const anything = lit(this.hass, state.ring) || state.segments.some((s) => lit(this.hass, s));
-    return anything ? 0.55 : 0;
   }
 
   // One square per component. Assistants come one per wake word slot, so they are numbered — two of the

@@ -15,6 +15,7 @@
     "media_source",
     "panel_custom",
     "tts",
+    "web_rtc",
     "websocket_api"
   ],
   "documentation": "https://github.com/ygelfand/echolocal-ha",

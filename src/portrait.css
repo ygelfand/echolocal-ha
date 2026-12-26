@@ -1,0 +1,9 @@
+:host {
+  display: block;
+  pointer-events: none;
+}
+
+.art {
+  max-width: none;
+  height: var(--echolocal-portrait-height, 96px);
+}

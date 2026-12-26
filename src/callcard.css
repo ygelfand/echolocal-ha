@@ -1,0 +1,153 @@
+:host {
+  display: block;
+}
+
+ha-card {
+  padding: 12px;
+}
+
+.empty {
+  padding: 4px;
+  color: var(--secondary-text-color);
+}
+
+.compact {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.crest {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--primary-color) 16%, transparent);
+}
+
+.crest ha-icon {
+  --mdc-icon-size: 22px;
+  display: flex;
+  color: var(--primary-color);
+}
+
+.label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--primary-text-color);
+}
+
+.status {
+  font-size: 0.8rem;
+  color: var(--secondary-text-color);
+}
+
+.status[data-status="calling"],
+.status[data-status="ringing"],
+.status[data-status="talking"] {
+  color: var(--success-color, #43a047);
+}
+
+.actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.dial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: none;
+  border-radius: 20px;
+  background: var(--success-color, #43a047);
+  color: var(--text-primary-color, #fff);
+  font: inherit;
+  cursor: pointer;
+}
+
+.dial ha-icon {
+  --mdc-icon-size: 22px;
+  display: flex;
+}
+
+.dial[data-named="true"] {
+  width: auto;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+}
+
+.dial:disabled {
+  background: var(--secondary-background-color);
+  color: var(--disabled-text-color, var(--secondary-text-color));
+  cursor: default;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 12px;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 8px;
+  border: 1px solid var(--divider-color);
+  border-radius: 12px;
+}
+
+.tile echolocal-portrait,
+.full echolocal-portrait {
+  width: 100%;
+}
+
+echolocal-portrait[data-status="unavailable"] {
+  filter: grayscale(1);
+  opacity: 0.35;
+}
+
+.tile .label,
+.full .label {
+  width: 100%;
+  text-align: center;
+}
+
+.full {
+  --echolocal-portrait-height: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.full .pills {
+  justify-content: center;
+}
+
+.full .name {
+  font-size: 1.15rem;
+}

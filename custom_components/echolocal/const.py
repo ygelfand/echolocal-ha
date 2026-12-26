@@ -10,6 +10,15 @@ MANUFACTURERS = frozenset({MANUFACTURER, "LANovo"})
 CONF_SIDEBAR = "sidebar"
 CONF_PANEL_USERS = "panel_users"
 
+CONF_TURN = "turn"
+CONF_URLS = "urls"
+CONF_USERNAME = "username"
+CONF_CREDENTIAL = "credential"
+
+CONF_CLOUDFLARE = "cloudflare"
+CONF_KEY_ID = "key_id"
+CONF_SECRET = "secret"
+
 ASSETS_DIR_NAME = "echolocal_assets"
 TONES_DIR_NAME = "tones"
 
