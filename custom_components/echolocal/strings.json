@@ -36,10 +36,10 @@
           },
           "cloudflare": {
             "name": "Cloudflare TURN",
-            "description": "Relays calls through Cloudflare. Create a key in the Cloudflare dashboard under Realtime, TURN Server.",
+            "description": "Relays calls through Cloudflare. Create a TURN app in the Cloudflare dashboard under Realtime, TURN Server: https://dash.cloudflare.com/?to=/:account/realtime/turn",
             "data": {
-              "key_id": "Key ID",
-              "secret": "Key secret"
+              "key_id": "Turn Token ID",
+              "secret": "API Token"
             }
           }
         }
@@ -49,8 +49,8 @@
       "turn_url": "TURN server addresses start with turn:, turns: or stun:.",
       "turn_login": "Enter the TURN server's username and password.",
       "turn_missing": "Enter the TURN server's address.",
-      "cloudflare_missing": "Enter both the Cloudflare key ID and secret.",
-      "cloudflare_refused": "Cloudflare refused the key ID or secret.",
+      "cloudflare_missing": "Enter both the Turn Token ID and the API Token.",
+      "cloudflare_refused": "Cloudflare refused the Turn Token ID or API Token.",
       "cloudflare_unreachable": "Cloudflare did not answer. Try again."
     }
   },
