@@ -21,6 +21,7 @@ const ENDED: Record<string, string> = {
   unanswered: "No answer",
   refused: "Not taking calls",
   unavailable: "Not taking calls",
+  no_actions: "Allow actions for this device in ESPHome",
   failed: "Call failed",
   dropped: "Connection lost",
   unreached: "Couldn't connect from this network",
